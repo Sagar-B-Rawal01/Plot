@@ -1,0 +1,6 @@
+figure('Name', 'Trend Heatmap');
+% X-axis is Group 1, Y-axis is Group 2
+h = heatmap(T, 'Group1_ColName', 'Group2_ColName');
+% Color the grid by the average value of your Z or Y column
+h.ColorVariable = 'Z_ColName';
+h.ColorMethod = 'mean'; % Can also use 'median' or 'count'

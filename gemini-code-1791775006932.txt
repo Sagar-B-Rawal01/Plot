@@ -1,0 +1,6 @@
+% Assumes 'T' is your table
+fig = figure('Name', 'Parallel Coordinates Analysis');
+% Pass the specific columns you want to analyze
+p = parallelplot(T(:, {'X_ColName', 'Y_ColName', 'Z_ColName', 'Cond_ColName'});
+% Color the lines based on your categorical/shape column
+p.GroupVariable = 'Shape_ColName';

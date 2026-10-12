@@ -1,0 +1,126 @@
+function plotCustomGroupedScatter(T, colsXYZ, colCond, valCond, colShape, colsGroup)
+% plotCustomGroupedScatter Creates a customized grouped 3D scatter plot.
+%
+% Inputs:
+%   T         : Input table containing the data
+%   colsXYZ   : 1x3 array of column indices for [X, Y, Z] axes
+%   colCond   : Column index for the threshold condition (red/blue)
+%   valCond   : Threshold value; values < valCond are red, else blue
+%   colShape  : Column index to determine marker shapes
+%   colsGroup : 1x2 array of column indices for subplot grouping
+
+    % 1. Extract Main Data Variables
+    xCol = colsXYZ(1); 
+    yCol = colsXYZ(2); 
+    zCol = colsXYZ(3);
+    
+    xData = T{:, xCol};
+    yData = T{:, yCol};
+    zData = T{:, zCol};
+    condData = T{:, colCond};
+    shapeData = T{:, colShape};
+    g1Data = T{:, colsGroup(1)};
+    g2Data = T{:, colsGroup(2)};
+    
+    % 2. Process Unique Markers based on colShape
+    [G_shape, shapeUniqueVals] = findgroups(shapeData);
+    numShapes = max(G_shape);
+    
+    % Define a list of easily distinguishable markers
+    availableMarkers = {'o', 's', '^', 'd', 'p', 'h', 'v', '>', '<', '*'};
+    if numShapes > length(availableMarkers)
+        warning('More unique shape values than defined markers. Repeating markers.');
+    end
+    
+    % 3. Process Unique Subplot Combinations based on colsGroup
+    [G_subplots, g1Unique, g2Unique] = findgroups(g1Data, g2Data);
+    numSubplots = max(G_subplots);
+    
+    % Create Tiled Layout for Subplots
+    figure('Color', 'w', 'Name', 'Custom Grouped Scatter Analysis', 'Position', [100, 100, 1000, 600]);
+    % Calculate grid size (roughly square)
+    numRows = floor(sqrt(numSubplots));
+    numCols = ceil(numSubplots / numRows);
+    tiledlayout(numRows, numCols, 'TileSpacing', 'compact', 'Padding', 'compact');
+    
+    % 4. Iterate Over Each Group Combination to Create Subplots
+    for i = 1:numSubplots
+        nexttile;
+        hold on; grid on; view(3); % 3D view
+        
+        % Get row indices belonging to the current subplot group
+        idxCurrentGroup = (G_subplots == i);
+        
+        % Plot data for this group, iterating through shapes
+        for j = 1:numShapes
+            idxShape = (G_shape == j) & idxCurrentGroup;
+            if ~any(idxShape)
+                continue; % Skip if this combination has no data
+            end
+            
+            % Get subset of data for this specific shape and group
+            xSub = xData(idxShape);
+            ySub = yData(idxShape);
+            zSub = zData(idxShape);
+            condSub = condData(idxShape);
+            
+            % Determine Colors: Red if < valCond, Blue otherwise
+            % Create an Nx3 color matrix
+            cMatrix = repmat([0 0 1], length(xSub), 1); % Default Blue
+            cMatrix(condSub < valCond, :) = repmat([1 0 0], sum(condSub < valCond), 1); % Red
+            
+            % Plot the subset using scatter3
+            markerChar = availableMarkers{mod(j-1, length(availableMarkers)) + 1};
+            scatter3(xSub, ySub, zSub, 50, cMatrix, 'filled', 'Marker', markerChar, ...
+                     'MarkerEdgeColor', 'k');
+        end
+        
+        % 5. Draw Threshold Line if applicable (X or Y)
+        % Note: Using plot3 to create the line across the axis limits
+        xLim = xlim; yLim = ylim; zLim = zlim;
+        if colCond == xCol
+            % Draw X-line at valCond across Y and at minimum Z
+            plot3([valCond, valCond], yLim, [zLim(1), zLim(1)], 'k--', 'LineWidth', 2);
+        elseif colCond == yCol
+            % Draw Y-line at valCond across X and at minimum Z
+            plot3(xLim, [valCond, valCond], [zLim(1), zLim(1)], 'k--', 'LineWidth', 2);
+        end
+        
+        % Subplot Formatting
+        title(sprintf('Group: %s = %s | %s = %s', ...
+            T.Properties.VariableNames{colsGroup(1)}, string(g1Unique(i)), ...
+            T.Properties.VariableNames{colsGroup(2)}, string(g2Unique(i))), ...
+            'Interpreter', 'none', 'FontSize', 10);
+        xlabel(T.Properties.VariableNames{xCol}, 'Interpreter', 'none');
+        ylabel(T.Properties.VariableNames{yCol}, 'Interpreter', 'none');
+        zlabel(T.Properties.VariableNames{zCol}, 'Interpreter', 'none');
+    end
+    
+    % 6. Create a Global, Clean Legend (Dummy objects so it doesn't clutter)
+    % Create invisible plot objects just for the legend
+    lgdFig = figure('Visible', 'off'); % Temporary figure
+    axLgd = axes(lgdFig);
+    hold(axLgd, 'on');
+    hLegendEntries = gobjects(numShapes + 2, 1);
+    legendLabels = cell(numShapes + 2, 1);
+    
+    % Add color legend items
+    hLegendEntries(1) = scatter(axLgd, NaN, NaN, 50, [1 0 0], 'filled', 'MarkerEdgeColor', 'k');
+    legendLabels{1} = sprintf('%s < %g (Red)', T.Properties.VariableNames{colCond}, valCond);
+    hLegendEntries(2) = scatter(axLgd, NaN, NaN, 50, [0 0 1], 'filled', 'MarkerEdgeColor', 'k');
+    legendLabels{2} = sprintf('%s >= %g (Blue)', T.Properties.VariableNames{colCond}, valCond);
+    
+    % Add shape legend items
+    for j = 1:numShapes
+        markerChar = availableMarkers{mod(j-1, length(availableMarkers)) + 1};
+        hLegendEntries(j+2) = scatter(axLgd, NaN, NaN, 50, [0.5 0.5 0.5], 'filled', ...
+            'Marker', markerChar, 'MarkerEdgeColor', 'k');
+        legendLabels{j+2} = sprintf('%s: %s', T.Properties.VariableNames{colShape}, string(shapeUniqueVals(j)));
+    end
+    
+    % Place the clean legend in the original figure
+    L = legend(hLegendEntries, legendLabels);
+    L.Parent = gcf; % Attach to main figure
+    L.Layout.Tile = 'East'; % Put it on the right side of the layout
+    close(lgdFig); % Clean up temporary figure
+end

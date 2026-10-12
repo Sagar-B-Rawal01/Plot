@@ -1,0 +1,8 @@
+figure('Name', 'Distribution Trends');
+% X-axis groups by your shape/category
+% Y-axis is your continuous data
+% Color groups by your condition
+b = boxchart(T.Shape_ColName, T.Y_ColName, 'GroupByColor', T.Cond_ColName);
+legend('Location', 'best');
+ylabel('Y Variable');
+xlabel('Shape Category');

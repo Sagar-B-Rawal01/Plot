@@ -1,0 +1,7 @@
+% Example function call:
+% X = col 1, Y = col 2, Z = col 3
+% Condition Col = 1 (X-axis), threshold = 10
+% Marker Shape Col = 4
+% Subplot combination cols = [5, 6]
+
+plotCustomGroupedScatter(myTable, [1, 2, 3], 1, 10, 4, [5, 6]);
