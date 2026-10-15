@@ -1,0 +1,188 @@
+function custom_plotter(data, config)
+    % 1. Unpack struct dynamically, forcing local variables to lowercase
+    fields = fieldnames(data);
+    for i = 1:length(fields)
+        eval(sprintf('%s = data.(fields{i});', lower(fields{i})));
+    end
+    
+    [num_figs, ~] = size(config);
+    
+    for fig_idx = 1:num_figs
+        valid_indices = find(~cellfun(@isempty, config(fig_idx, :)));
+        num_active_plots = length(valid_indices);
+        if num_active_plots == 0; continue; end
+        
+        % Dynamic Square-ish Grid
+        plot_cols = ceil(sqrt(num_active_plots));
+        plot_rows = ceil(num_active_plots / plot_cols);
+        
+        figure(fig_idx);
+        default_x_eval = ''; 
+        default_x_orig = ''; 
+        
+        for k = 1:num_active_plots
+            sub_idx = valid_indices(k);
+            cell_content = config{fig_idx, sub_idx};
+            
+            % Support both Cell-in-Cell AND Comma-Separated Strings
+            if ischar(cell_content) || isstring(cell_content)
+                commands = strsplit(char(cell_content), ',');
+            elseif iscell(cell_content)
+                commands = cell_content;
+            else
+                continue;
+            end
+            
+            subplot(plot_rows, plot_cols, k);
+            hold on; grid on;
+            
+            show_legend = false;
+            y_label_str = '';
+            auto_ylabel = false;
+            first_y_var_name = '';
+            legend_entries = {};
+            
+            for c = 1:length(commands)
+                cmd = strtrim(commands{c});
+                if isempty(cmd); continue; end
+                
+                % Extract Function Name and Arguments
+                func_tokens = regexp(cmd, '^([a-zA-Z]+)\((.*)\)$', 'tokens');
+                if isempty(func_tokens)
+                    warning('Invalid syntax skipped: %s', cmd);
+                    continue; 
+                end
+                
+                func_name = lower(strtrim(func_tokens{1}{1}));
+                func_arg  = strtrim(func_tokens{1}{2});
+                
+                % Handle Global Subplot Settings
+                if strcmp(func_name, 'dx')
+                    default_x_orig = func_arg;          % Keep for label
+                    default_x_eval = lower(func_arg);   % Lowercase for math
+                    continue;
+                elseif strcmp(func_name, 'leg')
+                    show_legend = true;
+                    continue;
+                elseif strcmp(func_name, 'ylab')
+                    y_label_str = func_arg;
+                    if isempty(y_label_str); auto_ylabel = true; end
+                    continue;
+                end
+                
+                % Parse Inner Arguments for Data and optional Style [...]
+                inner_tokens = regexp(func_arg, '^(.*?),\s*\[(.*)\]$', 'tokens');
+                
+                if ~isempty(inner_tokens)
+                    data_expr = strtrim(inner_tokens{1}{1});
+                    style_expr = strtrim(inner_tokens{1}{2});
+                else
+                    data_expr = strtrim(func_arg);
+                    style_expr = '';
+                end
+                
+                % Evaluate style natively (Do NOT lowercase styles)
+                style_args = {};
+                if ~isempty(style_expr)
+                    try
+                        style_args = eval(['{', style_expr, '}']);
+                    catch
+                        warning('Could not evaluate style properties: [%s]', style_expr);
+                    end
+                end
+                
+                % Parse X and Y from data_expr
+                if contains(data_expr, ';')
+                    parts = strsplit(data_expr, ';');
+                    x_str_orig = strtrim(parts{1});
+                    y_str_orig = strtrim(parts{2});
+                else
+                    y_str_orig = data_expr;
+                    x_str_orig = ''; 
+                end
+                
+                % Convert the parsed math to strictly lowercase for evaluation
+                x_str_eval = lower(x_str_orig);
+                y_str_eval = lower(y_str_orig);
+                
+                if isempty(first_y_var_name) && ~strcmp(func_name, 'xl') && ~strcmp(func_name, 'yl')
+                    first_y_var_name = y_str_orig; % Save original case for Auto-Ylabel
+                end
+                
+                % Handle Reference Lines
+                if strcmp(func_name, 'xl')
+                    xline(eval(y_str_eval), style_args{:});
+                    continue;
+                elseif strcmp(func_name, 'yl')
+                    yline(eval(y_str_eval), style_args{:});
+                    continue;
+                end
+                
+                % Evaluate Data Arrays
+                try
+                    y_data = eval(y_str_eval);
+                    if isempty(x_str_eval)
+                        if size(y_data, 2) > 1 && isempty(default_x_eval)
+                            x_data = y_data(:, 1);
+                            y_data = y_data(:, 2:end);
+                        elseif ~isempty(default_x_eval)
+                            x_data = eval(default_x_eval);
+                        else
+                            x_data = (1:size(y_data, 1))';
+                        end
+                    else
+                        x_data = eval(x_str_eval);
+                    end
+                catch ME
+                    warning('Could not evaluate variable: %s', y_str_orig);
+                    continue;
+                end
+                
+                if isvector(x_data), x_data = x_data(:); end
+                if isvector(y_data), y_data = y_data(:); end
+                
+                if size(x_data, 1) ~= size(y_data, 1)
+                    fprintf('Size mismatch in Fig %d Sub %d: %s(%d); %s(%d)\n', ...
+                        fig_idx, sub_idx, x_str_orig, size(x_data,1), y_str_orig, size(y_data,1));
+                    continue; 
+                end
+                
+                % Plotting
+                if strcmp(func_name, 's')
+                    for col = 1:size(y_data, 2)
+                        scatter(x_data, y_data(:, col), [], style_args{:});
+                    end
+                elseif strcmp(func_name, 'l')
+                    plot(x_data, double(y_data), style_args{:});
+                elseif strcmp(func_name, 'p')
+                    plot(x_data, y_data, style_args{:});
+                else
+                    warning('Unknown plot type: %s', func_name);
+                end
+                
+                % Build Legend Entries using ORIGINAL case
+                clean_name = strrep(y_str_orig, '_', '\_');
+                if size(y_data, 2) > 1
+                    for col = 1:size(y_data, 2)
+                        legend_entries{end+1} = sprintf('%s (Col %d)', clean_name, col);
+                    end
+                else
+                    legend_entries{end+1} = clean_name;
+                end
+            end
+            
+            % Apply Labels and Legends
+            if show_legend && ~isempty(legend_entries)
+                legend(legend_entries, 'Location', 'best');
+            end
+            if auto_ylabel && ~isempty(first_y_var_name)
+                ylabel(strrep(first_y_var_name, '_', '\_'));
+            elseif ~isempty(y_label_str)
+                ylabel(strrep(y_label_str, '_', '\_'));
+            end
+            if ~isempty(default_x_orig)
+                xlabel(strrep(default_x_orig, '_', '\_')); % Label uses original case
+            end
+        end
+    end
+end

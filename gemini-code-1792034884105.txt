@@ -1,0 +1,23 @@
+clear; clc; close all;
+
+% 1. Struct Data
+data.Time = linspace(0, 10, 100)';
+data.Alpha = sin(data.Time);
+data.Beta = cos(data.Time);
+
+% 2. Config setup (1 Figure, 3 Subplots)
+config = cell(1, 3);
+
+% Subplot 1: Basic plotting with default styles and auto-labels
+config{1, 1} = {'dx(Time)', 'p(Alpha)', 'p(Beta)', 'ylab()', 'leg()'};
+
+% Subplot 2: Explicit X;Y, logical inline math, custom styles, target crosshair
+config{1, 2} = {'p(Alpha; Beta, [''k--''])', 's(Alpha; Beta, [''ro''])', ...
+                'xl(0, [''k:''])', 'yl(0, [''k:''])', 'ylab(Phase Plot)'};
+
+% Subplot 3: Logical plots and explicit indexing
+config{1, 3} = {'dx(Time)', 'l(Alpha > 0, [''g'', ''LineWidth'', 2])', ...
+                's(Time(Beta>0); Beta(Beta>0), [''b*''])', 'leg()'};
+
+% 3. Run Plotter
+custom_plotter(data, config);

@@ -1,0 +1,102 @@
+================================================================================
+OFFLINE INSTALLATION GUIDE: OLLAMA & QWEN-2.5-CODER-7B FOR WINDOWS (8GB GPU)
+================================================================================
+
+This step-by-step document guides you through downloading Ollama and the Qwen model 
+on an internet-connected computer, transferring them via a USB drive, and setting 
+them up completely offline on your Windows workstation.
+
+--------------------------------------------------------------------------------
+PART 1: ON THE ONLINE COMPUTER (DOWNLOAD STAGE)
+--------------------------------------------------------------------------------
+
+STEP 1.1: Download the Ollama Installer for Windows
+1. Open your web browser and go to: https://ollama.com
+2. Click the "Download for Windows" button.
+3. This will download a file named "OllamaSetup.exe" (around 180-200 MB).
+4. Save this file directly to your external USB drive.
+
+STEP 1.2: Download the Qwen-2.5-Coder-7B Model Weights
+1. Open your web browser and go to the official Hugging Face GGUF repository:
+   https://huggingface.co
+2. Click on the "Files and versions" tab near the top of the page.
+3. Scroll through the file list to locate this exact file:
+   qwen2.5-coder-7b-instruct-q4_k_m.gguf
+4. Click the small download arrow icon next to the file size (approx. 4.7 GB).
+5. Once the download finishes, move this ".gguf" file onto your external USB drive.
+
+STEP 1.3: Verify Your USB Drive Contents
+Before ejecting your USB drive, ensure it contains these two essential items:
+  [ ] OllamaSetup.exe
+  [ ] qwen2.5-coder-7b-instruct-q4_k_m.gguf
+
+Safely eject the USB drive from your online computer.
+
+--------------------------------------------------------------------------------
+PART 2: ON THE OFFLINE WINDOWS COMPUTER (SETUP STAGE)
+--------------------------------------------------------------------------------
+
+STEP 2.1: Transfer and Organize Files
+1. Plug the USB drive into your offline Windows workstation.
+2. Open "This PC" and navigate to your local C: drive.
+3. Create a brand new folder named "OllamaOffline" directly under C:\
+   Path should look exactly like: C:\OllamaOffline
+4. Copy both files from your USB drive and paste them into this new folder.
+
+STEP 2.2: Install Ollama
+1. Inside C:\OllamaOffline, double-click on "OllamaSetup.exe".
+2. Click the "Install" button.
+3. Wait for the setup wizard to complete. 
+4. Once done, an Ollama icon (a small llama face) will appear in your Windows 
+   System Tray (bottom right corner of your taskbar near the clock).
+
+STEP 2.3: Create the Configuration Modelfile
+Ollama needs an instruction file to read your offline model weights.
+1. Open Windows Notepad (Press Windows Key, type "Notepad", and press Enter).
+2. Type or paste the following single line of code exactly as shown:
+
+FROM C:\OllamaOffline\qwen2.5-coder-7b-instruct-q4_k_m.gguf
+
+3. Click File -> Save As...
+4. In the "Save as type" dropdown menu, change it from "Text Documents (*.txt)" 
+   to "All Files (*.*)".
+5. Name the file exactly: Modelfile
+   (Ensure there is NO ".txt" or hidden extension at the end of the name).
+6. Save this file inside your "C:\OllamaOffline" folder.
+
+--------------------------------------------------------------------------------
+PART 3: REGISTERING AND RUNNING THE MODEL
+--------------------------------------------------------------------------------
+
+STEP 3.1: Open Windows Command Prompt
+1. Press the Windows Key on your keyboard.
+2. Type: cmd
+3. Right-click on "Command Prompt" and select "Run as administrator".
+
+STEP 3.2: Navigate to Your Directory
+In the black command prompt window, type the following command to jump into 
+your offline folder, then press Enter:
+
+cd C:\OllamaOffline
+
+STEP 3.3: Create the Model Registry Entry
+To compile and register the model inside Ollama's local engine, type this 
+command and press Enter:
+
+ollama create qwen2.5-coder:7b -f Modelfile
+
+(You will see text indicating that Ollama is reading the layers and looking 
+at the metadata blocks. Wait until it outputs a success message).
+
+STEP 3.4: Run Your Offline Model
+To boot up the model inside your 8GB GPU memory and start chatting, type:
+
+ollama run qwen2.5-coder:7b
+
+You can now type a test prompt such as:
+"Write a MATLAB script to plot a step response for a mass-spring-damper system."
+Press Enter to see the local generation. Type /exit to leave the chat.
+
+---------------------------------------------------------=======================================================================
+END OF GUIDE
+================================================================================
