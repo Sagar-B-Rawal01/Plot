@@ -1,0 +1,145 @@
+function [safeTbl, riskyTbl, modTbl] = analyzeFeatureRisk(dataTbl, targetCol, threshold, featureCols, varargin)
+    % Parses table data to extract safe/risky feature combinations and 
+    % generates a unified cross-interaction heatmap.
+    
+    % Parse Optional Inputs (Moderate Risk Cutoff)
+    p = inputParser;
+    addParameter(p, 'ModerateRiskCutoff', 0, @isnumeric);
+    parse(p, varargin{:});
+    modCutoff = p.Results.ModerateRiskCutoff;
+    
+    A = dataTbl.(targetCol);
+    N = height(dataTbl);
+    
+    % ---------------------------------------------------------------------
+    % 1. GENERATE RISK TABLES (Full Combinations)
+    % ---------------------------------------------------------------------
+    % Flag samples that fall below the threshold as failures (1)
+    dataTbl.IsFailure = A < threshold;
+    
+    % Calculate failure rate. 'GroupCount' is automatically generated.
+    summaryTbl = groupsummary(dataTbl, featureCols, 'mean', 'IsFailure');
+    
+    % Rename output columns dynamically using string comparison to avoid version errors
+    nameIdx = strcmp(summaryTbl.Properties.VariableNames, 'mean_IsFailure');
+    summaryTbl.Properties.VariableNames{nameIdx} = 'RiskPercentage';
+    
+    countIdx = strcmp(summaryTbl.Properties.VariableNames, 'GroupCount');
+    summaryTbl.Properties.VariableNames{countIdx} = 'TotalSamples';
+    
+    % Convert to percentage and sort
+    summaryTbl.RiskPercentage = summaryTbl.RiskPercentage * 100;
+    summaryTbl = sortrows(summaryTbl, 'RiskPercentage', 'descend');
+    
+    % Split into Safe, Risky, and Moderate Tables
+    safeTbl = summaryTbl(summaryTbl.RiskPercentage == 0, :);
+    
+    if modCutoff > 0
+        modTbl = summaryTbl(summaryTbl.RiskPercentage > 0 & summaryTbl.RiskPercentage <= modCutoff, :);
+        riskyTbl = summaryTbl(summaryTbl.RiskPercentage > modCutoff, :);
+    else
+        modTbl = table(); % Empty if optional cutoff not provided
+        riskyTbl = summaryTbl(summaryTbl.RiskPercentage > 0, :);
+    end
+
+    % ---------------------------------------------------------------------
+    % 2. BUILD THE UNIFIED CROSS-INTERACTION HEATMAP
+    % ---------------------------------------------------------------------
+    all_masks = false(N, 0);
+    all_labels = {};
+    feat_group = []; 
+    
+    idx = 1;
+    for f = 1:length(featureCols)
+        featData = dataTbl.(featureCols{f});
+        u_vals = unique(featData);
+        for v = 1:length(u_vals)
+            all_masks(:, idx) = (featData == u_vals(v));
+            all_labels{idx} = sprintf('%s_{%g}', featureCols{f}, u_vals(v));
+            feat_group(idx) = f;
+            idx = idx + 1;
+        end
+    end
+    
+    K = length(all_labels);
+    min_A_grid = NaN(K, K);
+    text_grid = cell(K, K);
+    
+    for i = 1:K
+        for j = 1:K
+            if feat_group(i) == feat_group(j)
+                if i == j
+                    valid_idx = all_masks(:, i); % Diagonal: Single feature
+                else
+                    text_grid{i, j} = ''; % Mutually exclusive
+                    continue; 
+                end
+            else
+                valid_idx = all_masks(:, i) & all_masks(:, j); % Cross feature
+            end
+            
+            if any(valid_idx)
+                subset_A = A(valid_idx);
+                min_val = min(subset_A);
+                max_val = max(subset_A);
+                pct = (length(subset_A) / N) * 100;
+                
+                min_A_grid(i, j) = min_val;
+                text_grid{i, j} = sprintf('Min: %.1f\nMax: %.1f\n%%: %.1f%%', min_val, max_val, pct);
+            else
+                text_grid{i, j} = 'No Data';
+            end
+        end
+    end
+    
+    % ---------------------------------------------------------------------
+    % 3. PLOT HEATMAP
+    % ---------------------------------------------------------------------
+    fig = figure('Name', 'Unified Feature Interaction Heatmap', 'Position', [100, 100, 1000, 800]);
+    ax = axes(fig);
+    
+    h = imagesc(min_A_grid);
+    set(h, 'AlphaData', ~isnan(min_A_grid));
+    set(ax, 'Color', [0.8 0.8 0.8]); 
+    
+    % Center colormap exactly on the user's threshold
+    min_val_global = min(min_A_grid(:));
+    max_val_global = max(min_A_grid(:));
+    max_diff = max(abs(min_val_global - threshold), abs(max_val_global - threshold));
+    if isnan(max_diff) || max_diff == 0
+        max_diff = 1;
+    end
+    clim([threshold - max_diff, threshold + max_diff]); 
+    
+    % Red (below threshold) -> White (at threshold) -> Green (above threshold)
+    color_res = 256;
+    half = color_res / 2;
+    red_to_white = [linspace(1, 1, half)', linspace(0, 1, half)', linspace(0, 1, half)'];
+    white_to_green = [linspace(1, 0, half)', linspace(1, 1, half)', linspace(1, 0, half)'];
+    colormap([red_to_white; white_to_green]);
+    
+    cb = colorbar;
+    cb.Label.String = sprintf('Minimum %s (Threshold = %g)', targetCol, threshold);
+    cb.Label.FontWeight = 'bold';
+    
+    set(ax, 'XTick', 1:K, 'XTickLabel', all_labels, 'TickLabelInterpreter', 'none', ...
+        'YTick', 1:K, 'YTickLabel', all_labels, 'FontSize', 10, 'FontWeight', 'bold');
+    xtickangle(45);
+    title(sprintf('Interaction Effect on Minimum %s', targetCol), 'FontSize', 14);
+    
+    % Overlay text
+    for i = 1:K
+        for j = 1:K
+            if ~isnan(min_A_grid(i, j))
+                % White text for extreme values, black for values near threshold
+                if abs(min_A_grid(i, j) - threshold) > (0.6 * max_diff)
+                    txt_color = 'w';
+                else
+                    txt_color = 'k';
+                end
+                text(j, i, text_grid{i, j}, 'HorizontalAlignment', 'center', ...
+                    'VerticalAlignment', 'middle', 'Color', txt_color, 'FontSize', 9, 'FontWeight', 'bold');
+            end
+        end
+    end
+end

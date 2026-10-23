@@ -1,0 +1,92 @@
+function missingTable = findMissingCombinations(T)
+    % Number of variables (columns) in the input table
+    numVars = width(T);
+    varNames = T.Properties.VariableNames;
+    
+    % Cell array to store the unique values for each column
+    uniqueVals = cell(1, numVars);
+    
+    % 1. Extract unique elements for each column
+    for i = 1:numVars
+        colData = T{:, i};
+        
+        try
+            % Built-in unique works for numeric, string, categorical, and cell strings
+            uniqueVals{i} = unique(colData);
+        catch
+            % Fallback for complex types (e.g., cell arrays containing matrices)
+            uList = cell(0, 1);
+            for j = 1:height(T)
+                % Extract the item handling cell encapsulation
+                if iscell(colData)
+                    item = colData{j};
+                else
+                    item = colData(j, :);
+                end
+                
+                % Check if item already exists in our unique list
+                isFound = false;
+                for k = 1:length(uList)
+                    if isequaln(item, uList{k})
+                        isFound = true;
+                        break;
+                    end
+                end
+                
+                if ~isFound
+                    uList{end+1, 1} = item;
+                end
+            end
+            
+            % Re-encapsulate if the original column was a cell array
+            if iscell(colData)
+                uniqueVals{i} = uList;
+            else
+                uniqueVals{i} = cell2mat(uList);
+            end
+        end
+    end
+    
+    % 2. Generate Cartesian Product of all unique elements using ndgrid
+    grids = cell(1, numVars);
+    
+    % If there is only one variable, ndgrid isn't necessary
+    if numVars == 1
+        grids{1} = uniqueVals{1};
+    else
+        [grids{:}] = ndgrid(uniqueVals{:});
+    end
+    
+    % 3. Construct the full table containing all possible combinations
+    fullTable = table();
+    for i = 1:numVars
+        colData = grids{i}(:);
+        fullTable.(varNames{i}) = colData;
+    end
+    
+    % 4. Find the missing combinations (Full Table - Input Table)
+    try
+        % Built-in setdiff is fast and works for standard data types
+        missingTable = setdiff(fullTable, T, 'rows');
+    catch
+        % Fallback for complex cell arrays that setdiff does not support
+        idxMissing = true(height(fullTable), 1);
+        
+        % Convert tables to cell arrays of rows for reliable generic comparison
+        fullCell = table2cell(fullTable);
+        tCell = table2cell(T);
+        
+        for i = 1:height(fullTable)
+            rowFull = fullCell(i, :);
+            for j = 1:height(T)
+                rowT = tCell(j, :);
+                if isequaln(rowFull, rowT)
+                    idxMissing(i) = false;
+                    break;
+                end
+            end
+        end
+        
+        missingTable = fullTable(idxMissing, :);
+    end
+end
