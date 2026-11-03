@@ -1,0 +1,85 @@
+function tablesToPPT(T1, T2, T3, pptFile, titleText)
+    % Export three MATLAB tables to PowerPoint
+    % Requires MATLAB Report Generator toolbox
+
+    if nargin < 4 || isempty(pptFile)
+        pptFile = 'Tables_Report.pptx';
+    end
+    if nargin < 5 || isempty(titleText)
+        titleText = 'Simulation Results';
+    end
+
+    import mlreportgen.ppt.*
+    import mlreportgen.dom.* % Required for styling text and tables
+
+    ppt = Presentation(pptFile);
+    open(ppt);
+
+    %% Slide 1: Title
+    slide = add(ppt, 'Title Slide');
+    replace(slide, 'Title', titleText);
+    replace(slide, 'Subtitle', 'Generated using MATLAB');
+
+    %% Slide 2, 3, and 4
+    addTableSlide(ppt, T1, 'Table 1');
+    addTableSlide(ppt, T2, 'Table 2');
+    addTableSlide(ppt, T3, 'Table 3');
+
+    %% Close and generate PPT
+    close(ppt);
+    fprintf('PowerPoint created successfully: %s\n', pptFile);
+end
+
+%% Function to create a slide containing a fitted table
+function addTableSlide(ppt, T, slideTitle)
+    import mlreportgen.ppt.*
+    import mlreportgen.dom.* 
+
+    slide = add(ppt, 'Title and Content');
+
+    % Set slide title
+    replace(slide, 'Title', slideTitle);
+
+    % Convert MATLAB table to cell array
+    data = [T.Properties.VariableNames; table2cell(T)];
+
+    % Create PPT table
+    tbl = Table(data);
+
+    % Apply overall table styling using DOM format objects
+    tbl.Style = {
+        FontFamily('Arial'), ...
+        FontSize('10pt'), ...
+        HAlign('center'), ...
+        VAlign('middle')
+    };
+
+    % Slide dimensions (standard widescreen)
+    slideHeight = 7.5;  % inches
+    topMargin = 1.2;
+    bottomMargin = 0.3;
+    availableHeight = slideHeight - topMargin - bottomMargin;
+
+    % Calculate row height
+    nRows = size(data, 1);
+    rowHeight = availableHeight / nRows;
+    
+    % Enforce a minimum row height so text isn't crushed if tables are too long
+    if rowHeight < 0.25
+        rowHeight = 0.25; 
+    end
+
+    % Style the Header Row (Row 1)
+    hdrRow = row(tbl, 1);
+    hdrRow.Style = [hdrRow.Style, {Bold(true), FontSize('11pt')}];
+
+    % Set individual row heights to fit slide
+    for r = 1:nRows
+        currRow = row(tbl, r);
+        currRow.Height = sprintf('%.3fin', rowHeight);
+    end
+
+    % Place the table into the slide's default content placeholder
+    % This handles positioning automatically based on the slide template
+    replace(slide, 'Content', tbl);
+end
